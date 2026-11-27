@@ -2450,7 +2450,7 @@
         activeRenewalPeriodId = state.activeRenewalPeriodId;
       } catch (error) {
         console.warn("load renewal target rates failed", error);
-        showToast("续报目标接口失败，请检查后端连接");
+        showToast(error.message || "续报目标接口失败，请检查后端连接", 6000);
       } finally {
         isLoadingRenewalTargets = false;
         render();
@@ -2849,7 +2849,7 @@
           <span class="renewal-add-period-list" role="listbox" aria-label="选择期次">
             ${options.map((option) => `
               <button class="renewal-add-period-option${addRenewalPeriodIds.includes(String(option.id)) ? " active" : ""}" type="button" role="option" aria-selected="${addRenewalPeriodIds.includes(String(option.id))}" data-add-renewal-period-id="${escapeAttr(option.id)}" title="${escapeAttr(option.periodName || renewalTargetPeriodLabel(option.id))}">
-                ${escapeHtml(option.periodName || renewalTargetPeriodLabel(option.id))}
+                ${escapeHtml(`${option.periodName || renewalTargetPeriodLabel(option.id)}（ID: ${option.id}）`)}
               </button>
             `).join("")}
           </span>
@@ -2865,7 +2865,7 @@
           <span class="month-grid">
             ${orderedPeriodIds.map((groupKey) => `
               <button class="month-option${activeRenewalPeriodId === groupKey ? " active" : ""}" type="button" role="option" aria-selected="${activeRenewalPeriodId === groupKey}" data-renewal-period-id="${escapeAttr(groupKey)}">
-                ${escapeHtml(renewalTargetPeriodLabel(groupKey))}
+                ${escapeHtml(`${renewalTargetPeriodLabel(groupKey)}（ID: ${groupKey}）`)}
               </button>
             `).join("")}
           </span>

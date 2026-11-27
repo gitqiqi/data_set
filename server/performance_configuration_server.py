@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 import time
 import traceback
 import zipfile
@@ -790,6 +791,29 @@ def connection_kwargs() -> Dict[str, Any]:
     }
 
 
+class WaitingConnectionPool(ThreadedConnectionPool):
+    """Bound database concurrency and wait briefly for a returned connection."""
+
+    def __init__(self, minconn, maxconn, **kwargs):
+        super().__init__(minconn, maxconn, **kwargs)
+        self._slots = threading.BoundedSemaphore(maxconn)
+
+    def getconn(self, key=None):
+        if not self._slots.acquire(timeout=30):
+            raise RuntimeError("数据库繁忙，请稍后重试")
+        try:
+            return super().getconn(key)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def putconn(self, conn, key=None, close=False):
+        try:
+            return super().putconn(conn, key=key, close=close)
+        finally:
+            self._slots.release()
+
+
 class ConnectionContext:
     def __init__(self, pool: ThreadedConnectionPool) -> None:
         self.pool = pool
@@ -801,9 +825,11 @@ class ConnectionContext:
 
     def __exit__(self, exc_type, exc, tb) -> None:
         if self.conn is not None:
-            if exc_type is not None:
-                self.conn.rollback()
-            self.pool.putconn(self.conn)
+            try:
+                if exc_type is not None:
+                    self.conn.rollback()
+            finally:
+                self.pool.putconn(self.conn)
 
 
 class PerformanceConfigurationRepository:
@@ -826,17 +852,19 @@ class PerformanceConfigurationRepository:
         )
         self.qualified_admin_table = f"{self.schema}.{self.admin_table}"
         self._pool: Optional[ThreadedConnectionPool] = None
+        self._pool_lock = threading.Lock()
         self._has_sort_order_column: Dict[str, bool] = {}
         self._has_del_flag_column: Dict[str, bool] = {}
         self._has_period_group_key_column: Dict[str, bool] = {}
 
     def pool(self) -> ThreadedConnectionPool:
-        if self._pool is None:
-            self._pool = ThreadedConnectionPool(
-                minconn=1,
-                maxconn=int(env("HOLO_MAX_CONNECTIONS", "6")),
-                **connection_kwargs(),
-            )
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = WaitingConnectionPool(
+                    minconn=1,
+                    maxconn=int(env("HOLO_MAX_CONNECTIONS", "6")),
+                    **connection_kwargs(),
+                )
         return self._pool
 
     def close(self) -> None:
