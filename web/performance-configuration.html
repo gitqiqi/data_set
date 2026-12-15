@@ -3088,6 +3088,9 @@
       `;
 
       els.metricTemplateShelf.querySelectorAll("[data-template-module]:not(:disabled)").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          addMetricFromTemplate(chip.dataset.templateModule || "");
+        });
         chip.addEventListener("dragstart", (event) => {
           draggingTemplateModule = chip.dataset.templateModule || "";
           event.dataTransfer.effectAllowed = "copy";
